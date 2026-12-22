@@ -75,6 +75,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .secondary { min-height: 42px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .count { margin: 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
 
+.pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 4px; margin-top: 20px; }
+.pager button { min-width: 34px; padding: 0 8px; }
+.pages { display: contents; }
+.pager [aria-current="page"] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+.pager .count { flex-basis: 100%; }
+
 .message { text-align: center; color: var(--muted); }
 .error { padding: 12px; border-radius: 8px; color: var(--danger); background: var(--danger-bg); }
 

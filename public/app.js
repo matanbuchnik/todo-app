@@ -1,5 +1,5 @@
 import { getTodos, addTodo, updateTodo, deleteTodo } from './api.js';
-import { filterTodos, sortTodos } from './view.js';
+import { filterTodos, sortTodos, paginate } from './view.js';
 
 const PRIORITIES = { low: 'נמוכה', medium: 'בינונית', high: 'גבוהה' };
 const CATEGORIES = { personal: 'אישי', work: 'עבודה', home: 'בית', study: 'לימודים' };
@@ -19,6 +19,14 @@ const countBox = document.querySelector('#count');
 let todos = [];
 const cards = new Map(); // todo id -> its card, so filtering keeps the same elements
 let ascending = true;
+const PAGE_SIZE = 10;
+let page = 1;
+let matching = []; // the filtered and sorted todos, across all pages
+const pager = document.querySelector('#pager');
+const prevButton = document.querySelector('#prev');
+const nextButton = document.querySelector('#next');
+const pageNumbers = document.querySelector('#pages');
+const pageInfo = document.querySelector('#page-info');
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -53,8 +61,10 @@ function render() {
     category: categoryFilter.value,
     query: search.value,
   });
-  const visible = sortTodos(filtered, { sortBy: sortSelect.value, ascending });
-  const nodes = visible.map((t) => cards.get(t.id));
+  matching = sortTodos(filtered, { sortBy: sortSelect.value, ascending });
+  const { items, pageCount } = paginate(matching, page, PAGE_SIZE);
+  page = Math.min(page, pageCount); // the current page may have become empty
+  const nodes = items.map((t) => cards.get(t.id));
 
   // Touch only what changed, so a title being edited does not lose focus.
   const wanted = new Set(nodes);
@@ -64,9 +74,39 @@ function render() {
   });
 
   directionButton.textContent = ascending ? '↑ סדר עולה' : '↓ סדר יורד';
-  countBox.textContent = `${visible.length} מתוך ${todos.length}`;
+  countBox.textContent = `${matching.length} מתוך ${todos.length}`;
   statusBox.textContent = todos.length ? 'אין משימות שמתאימות לסינון.' : 'אין משימות.';
-  statusBox.hidden = visible.length > 0;
+  statusBox.hidden = matching.length > 0;
+  renderPager(pageCount);
+}
+
+function renderPager(pageCount) {
+  pager.hidden = matching.length === 0;
+  prevButton.disabled = page === 1;
+  nextButton.disabled = page === pageCount;
+  pageInfo.textContent = `עמוד ${page} מתוך ${pageCount}`;
+  pageNumbers.replaceChildren(...Array.from({ length: pageCount }, (_, i) => {
+    const number = i + 1;
+    const button = el('button', { type: 'button', className: 'secondary' }, String(number));
+    if (number === page) button.setAttribute('aria-current', 'page');
+    button.addEventListener('click', () => {
+      goToPage(number);
+      pageNumbers.children[number - 1].focus({ preventScroll: true });
+    });
+    return button;
+  }));
+}
+
+function goToPage(number) {
+  page = number;
+  render();
+  list.scrollIntoView({ block: 'start' });
+}
+
+// A new filter, search or sort starts again from the first page.
+function showFirstPage() {
+  page = 1;
+  render();
 }
 
 // dueDate is "YYYY-MM-DD"; reformat the text to avoid time zone shifts.
@@ -186,7 +226,12 @@ form.addEventListener('submit', async (event) => {
     render();
     form.reset();
     if (card.isConnected) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    else countBox.textContent += ' · המשימה נוספה, אבל הסינון מסתיר אותה';
+    else {
+      const index = matching.findIndex((t) => t.id === added.id);
+      countBox.textContent += index === -1
+        ? ' · המשימה נוספה, אבל הסינון מסתיר אותה'
+        : ` · המשימה נוספה בעמוד ${Math.floor(index / PAGE_SIZE) + 1}`;
+    }
   } catch (error) {
     showError('הוספת המשימה', error);
     errorBox.scrollIntoView({ block: 'center' });
@@ -211,17 +256,19 @@ async function load() {
   }
 }
 
-search.addEventListener('input', render);
-statusFilter.addEventListener('change', render);
-categoryFilter.addEventListener('change', render);
+search.addEventListener('input', showFirstPage);
+statusFilter.addEventListener('change', showFirstPage);
+categoryFilter.addEventListener('change', showFirstPage);
 sortSelect.addEventListener('change', () => {
   // Dates start with the earliest, priority starts with high.
   ascending = sortSelect.value !== 'priority';
-  render();
+  showFirstPage();
 });
 directionButton.addEventListener('click', () => {
   ascending = !ascending;
-  render();
+  showFirstPage();
 });
+prevButton.addEventListener('click', () => goToPage(page - 1));
+nextButton.addEventListener('click', () => goToPage(page + 1));
 
 load();

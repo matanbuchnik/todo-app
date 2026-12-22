@@ -1,4 +1,4 @@
-// Pure filtering and sorting: each function returns a new list and leaves the original as is.
+// Pure filtering, sorting and paging: the functions never change the original list.
 
 export function filterTodos(todos, { status, category, query }) {
   const text = query.trim().toLocaleLowerCase();
@@ -28,4 +28,11 @@ export function sortTodos(todos, { sortBy, ascending }) {
     if (y === null) return -1;
     return x < y ? -direction : direction;
   });
+}
+
+// Pages start at 1. A page number out of range gives the nearest page; an empty list has one empty page.
+export function paginate(todos, page, pageSize) {
+  const pageCount = Math.max(1, Math.ceil(todos.length / pageSize));
+  const current = Math.min(Math.max(1, page), pageCount);
+  return { items: todos.slice((current - 1) * pageSize, current * pageSize), pageCount };
 }
