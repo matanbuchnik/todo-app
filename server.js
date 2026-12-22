@@ -10,6 +10,7 @@ const todos = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'data', 'todos.json'), 'utf8')
 );
 
+app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
 const findIndex = (idParam) => {
