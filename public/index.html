@@ -37,6 +37,33 @@
     </form>
 
     <p id="error" class="message error" role="alert" hidden></p>
+    <section id="toolbar" class="panel toolbar" aria-label="סינון ומיון" hidden>
+      <label class="field wide">חיפוש
+        <input id="search" type="search" autocomplete="off" placeholder="חיפוש לפי כותרת">
+      </label>
+      <label class="field">סטטוס
+        <select id="filter-status">
+          <option value="all">הכול</option>
+          <option value="open">פתוחות</option>
+          <option value="done">הושלמו</option>
+        </select>
+      </label>
+      <label class="field">קטגוריה
+        <select id="filter-category">
+          <option value="all">הכול</option>
+        </select>
+      </label>
+      <label class="field">מיון לפי
+        <select id="sort-by">
+          <option value="dueDate">תאריך יעד</option>
+          <option value="priority">עדיפות</option>
+          <option value="createdAt">תאריך יצירה</option>
+        </select>
+      </label>
+      <button type="button" id="direction" class="secondary wide"></button>
+      <p id="count" class="count wide" role="status"></p>
+    </section>
+
     <p id="status" class="message" role="status">טוען משימות…</p>
     <ul id="list" class="list"></ul>
   </main>

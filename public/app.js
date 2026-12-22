@@ -1,4 +1,5 @@
 import { getTodos, addTodo, updateTodo, deleteTodo } from './api.js';
+import { filterTodos, sortTodos } from './view.js';
 
 const PRIORITIES = { low: 'נמוכה', medium: 'בינונית', high: 'גבוהה' };
 const CATEGORIES = { personal: 'אישי', work: 'עבודה', home: 'בית', study: 'לימודים' };
@@ -7,6 +8,17 @@ const form = document.querySelector('#add-form');
 const list = document.querySelector('#list');
 const statusBox = document.querySelector('#status');
 const errorBox = document.querySelector('#error');
+const toolbar = document.querySelector('#toolbar');
+const search = document.querySelector('#search');
+const statusFilter = document.querySelector('#filter-status');
+const categoryFilter = document.querySelector('#filter-category');
+const sortSelect = document.querySelector('#sort-by');
+const directionButton = document.querySelector('#direction');
+const countBox = document.querySelector('#count');
+
+let todos = [];
+const cards = new Map(); // todo id -> its card, so filtering keeps the same elements
+let ascending = true;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -23,9 +35,38 @@ function showError(action, error) {
   errorBox.hidden = false;
 }
 
-function updateEmptyState() {
-  statusBox.textContent = 'אין משימות.';
-  statusBox.hidden = list.children.length > 0;
+// Offers every category found in the data and keeps the current choice if it still exists.
+function updateCategoryOptions() {
+  const chosen = categoryFilter.value;
+  const found = [...new Set(todos.map((t) => t.category).filter(Boolean))];
+  categoryFilter.replaceChildren(
+    new Option('הכול', 'all'),
+    ...found.map((c) => new Option(CATEGORIES[c] ?? c, c)),
+  );
+  categoryFilter.value = found.includes(chosen) ? chosen : 'all';
+}
+
+function render() {
+  updateCategoryOptions();
+  const filtered = filterTodos(todos, {
+    status: statusFilter.value,
+    category: categoryFilter.value,
+    query: search.value,
+  });
+  const visible = sortTodos(filtered, { sortBy: sortSelect.value, ascending });
+  const nodes = visible.map((t) => cards.get(t.id));
+
+  // Touch only what changed, so a title being edited does not lose focus.
+  const wanted = new Set(nodes);
+  for (const node of [...list.children]) if (!wanted.has(node)) node.remove();
+  nodes.forEach((node, i) => {
+    if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null);
+  });
+
+  directionButton.textContent = ascending ? '↑ סדר עולה' : '↓ סדר יורד';
+  countBox.textContent = `${visible.length} מתוך ${todos.length}`;
+  statusBox.textContent = todos.length ? 'אין משימות שמתאימות לסינון.' : 'אין משימות.';
+  statusBox.hidden = visible.length > 0;
 }
 
 // dueDate is "YYYY-MM-DD"; reformat the text to avoid time zone shifts.
@@ -38,7 +79,9 @@ async function save(todo, card, changes, focusSelector) {
     const updated = await updateTodo(todo.id, changes);
     const next = createCard(updated);
     const hadFocus = card.contains(document.activeElement);
-    card.replaceWith(next);
+    todos = todos.map((t) => (t.id === updated.id ? updated : t));
+    cards.set(updated.id, next);
+    render();
     if (hadFocus) next.querySelector(focusSelector).focus();
     return true;
   } catch (error) {
@@ -112,8 +155,9 @@ function createCard(todo) {
     remove.disabled = true;
     try {
       await deleteTodo(todo.id);
-      card.remove();
-      updateEmptyState();
+      todos = todos.filter((t) => t.id !== todo.id);
+      cards.delete(todo.id);
+      render();
     } catch (error) {
       remove.disabled = false;
       showError('מחיקת המשימה', error);
@@ -135,11 +179,14 @@ form.addEventListener('submit', async (event) => {
   button.disabled = true;
   errorBox.hidden = true;
   try {
-    const card = createCard(await addTodo(data));
-    list.append(card);
-    updateEmptyState();
+    const added = await addTodo(data);
+    const card = createCard(added);
+    todos = [...todos, added];
+    cards.set(added.id, card);
+    render();
     form.reset();
-    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (card.isConnected) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else countBox.textContent += ' · המשימה נוספה, אבל הסינון מסתיר אותה';
   } catch (error) {
     showError('הוספת המשימה', error);
     errorBox.scrollIntoView({ block: 'center' });
@@ -153,14 +200,28 @@ async function load() {
   const button = form.querySelector('button');
   button.disabled = true;
   try {
-    const todos = await getTodos();
-    list.append(...todos.map(createCard));
-    updateEmptyState();
+    todos = await getTodos();
+    for (const todo of todos) cards.set(todo.id, createCard(todo));
+    render();
+    toolbar.hidden = false;
     button.disabled = false;
   } catch (error) {
     statusBox.hidden = true;
     showError('טעינת המשימות', error);
   }
 }
+
+search.addEventListener('input', render);
+statusFilter.addEventListener('change', render);
+categoryFilter.addEventListener('change', render);
+sortSelect.addEventListener('change', () => {
+  // Dates start with the earliest, priority starts with high.
+  ascending = sortSelect.value !== 'priority';
+  render();
+});
+directionButton.addEventListener('click', () => {
+  ascending = !ascending;
+  render();
+});
 
 load();
